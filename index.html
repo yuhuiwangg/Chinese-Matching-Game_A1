@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>Chinese Matching Game</title>
+<style>
+html, body{margin:0;padding:0;height:100%;font-family:Arial;text-align:center;transition:background-color 0.5s;}
+h1{font-size:32px;margin-top:10px;}
+#timerBar{position:relative;max-width:520px;height:20px;margin:10px auto;overflow:hidden;border-radius:10px;background:#fff;}
+#timerFill{height:100%;width:100%;border-radius:10px;}
+#car{position:absolute;top:-25px;width:40px;height:20px;transition:left 1s;}
+.game{display:grid;grid-template-columns:repeat(4,1fr);gap:15px;max-width:520px;margin:20px auto;}
+.card{height:100px;perspective:600px;cursor:pointer;position:relative;}
+.card-inner{width:100%;height:100%;transition:transform .5s;transform-style:preserve-3d;position:relative;}
+.card.open .card-inner{transform:rotateY(180deg);}
+.card-front,.card-back{
+  position:absolute;width:100%;height:100%;border-radius:50px;display:flex;align-items:center;justify-content:center;flex-direction:column;font-size:26px;backface-visibility:hidden;box-shadow:0 4px 8px rgba(0,0,0,0.2);
+}
+.card-front{background:#fff;color:#333;font-weight:bold;}
+.card-back{background:#fff;color:#333;transform:rotateY(180deg);}
+.small{font-size:18px;color:#666;margin-top:5px;}
+#overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);align-items:center;justify-content:center;flex-direction:column;}
+#panel{background:white;padding:30px;border-radius:20px;font-size:24px;}
+button{margin-top:20px;font-size:20px;padding:10px 24px;border:none;border-radius:12px;background:#ff8fab;color:white;cursor:pointer;}
+/* 彩帶 */
+.confetti {
+  position: fixed;
+  width: 10px;
+  height: 10px;
+  pointer-events: none;
+  opacity: 0.9;
+  animation-name: fall;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}
+@keyframes fall {
+  0% { transform: translateY(-20px) rotate(0deg); opacity:1;}
+  100% { transform: translateY(100vh) rotate(360deg); opacity:0;}
+}
+#winText{
+  position:absolute;
+  width:100%;
+  text-align:center;
+  font-size:36px;
+  font-weight:bold;
+  color:#ff3d3d;
+  z-index:10;
+}
+</style>
+</head>
+<body>
+
+<h1>Chinese Matching Game</h1>
+<div id="timerBar">
+  <div id="timerFill"></div>
+  <img id="car" src="https://i.imgur.com/7aD5g4b.png" alt="car">
+</div>
+
+<select id="theme">
+  <option value="food">Food</option>
+  <option value="loan">Loanwords</option>
+  <option value="animal">Animals</option>
+</select>
+
+<div class="game" id="game"></div>
+
+<div id="overlay">
+  <div id="panel">
+    <div id="message"></div>
+    <button id="restartBtn">Try Again</button>
+  </div>
+</div>
+
+<div id="winText"></div>
+
+<script>
+document.addEventListener("DOMContentLoaded",()=>{
+
+const themes={
+ food:[{i:"🍎",z:"蘋果",p:"píng guǒ"},{i:"🍌",z:"香蕉",p:"xiāng jiāo"},{i:"🍞",z:"麵包",p:"miàn bāo"},{i:"🍚",z:"飯",p:"fàn"},{i:"🥛",z:"牛奶",p:"niú nǎi"},{i:"🍰",z:"蛋糕",p:"dàn gāo"}],
+ loan:[{i:"☕",z:"咖啡",p:"kā fēi"},{i:"🍔",z:"漢堡",p:"hàn bǎo"},{i:"🍕",z:"披薩",p:"pī sà"},{i:"🥤",z:"可樂",p:"kě lè"},{i:"🍞",z:"吐司",p:"tǔ sī"},{i:"🥗",z:"沙拉",p:"shā lā"}],
+ animal:[{i:"🐶",z:"狗",p:"gǒu"},{i:"🐱",z:"貓",p:"māo"},{i:"🐰",z:"兔子",p:"tù zi"},{i:"🐼",z:"熊貓",p:"xióng māo"},{i:"🐯",z:"老虎",p:"lǎo hǔ"},{i:"🐵",z:"猴子",p:"hóu zi"}]
+};
+
+const colors={
+ food:{bg:"#ffe0e5",bar:"linear-gradient(90deg,#ffb3c6,#ff4d6a)"},
+ loan:{bg:"#e0f0ff",bar:"linear-gradient(90deg,#a0d4ff,#3399ff)"},
+ animal:{bg:"#fff9d9",bar:"linear-gradient(90deg,#ffec99,#ffb347)"}
+};
+
+const game=document.getElementById("game");
+const fill=document.getElementById("timerFill");
+const car=document.getElementById("car");
+const overlay=document.getElementById("overlay");
+const msg=document.getElementById("message");
+const select=document.getElementById("theme");
+const restartBtn=document.getElementById("restartBtn");
+const winText=document.getElementById("winText");
+
+let first=null,lock=false,match=0;
+let time=45,timer;
+const audioCtx=new (window.AudioContext||window.webkitAudioContext)();
+
+function startTimer(barGradient){
+  clearInterval(timer);
+  time=45;
+  fill.style.width="100%";
+  fill.style.background=barGradient;
+  car.style.left="0px";
+  timer=setInterval(()=>{
+    time--;
+    const pct=(time/45);
+    fill.style.width=(pct*100)+"%";
+    car.style.left=(pct*480)+"px";
+    // 倒數音效
+    const osc=audioCtx.createOscillator();
+    const gain=audioCtx.createGain();
+    osc.frequency.value=400;
+    gain.gain.value=0.02;
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + 0.1);
+    if(time<=0){
+      clearInterval(timer);
+      overlay.style.display="flex";
+      msg.textContent="⏰ Time's up!";
+    }
+  },1000);
+}
+
+function speak(t){const u=new SpeechSynthesisUtterance(t);u.lang="zh-TW";speechSynthesis.speak(u);}
+function clap(){for(let i=0;i<6;i++){setTimeout(()=>{const o=new (window.AudioContext||window.webkitAudioContext)();let osc=o.createOscillator(),g=o.createGain();osc.frequency.value=600+Math.random()*300;g.gain.value=0.08;osc.connect(g);g.connect(o.destination);osc.start();setTimeout(()=>osc.stop(),120);},i*90);}}
+function showConfetti(){
+  for(let i=0;i<100;i++){
+    const c=document.createElement("div");
+    c.className="confetti";
+    c.style.top="0px";
+    c.style.left=Math.random()*window.innerWidth+"px";
+    c.style.background=["#ff0","#f0f","#0ff","#0f0","#f00","#ff8c00","#8a2be2"][Math.floor(Math.random()*7)];
+    c.style.animationDuration=2+Math.random()*2+"s";
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(),4000);
+  }
+}
+
+function restart(){overlay.style.display="none"; winText.textContent=""; start(select.value);}
+
+function start(key){
+  const color = colors[key];
+  document.body.style.backgroundColor = color.bg;
+  game.innerHTML="";
+  match=0; first=null; lock=false;
+  overlay.style.display="none";
+  winText.textContent="";
+  startTimer(color.bar);
+
+  let cards=[];
+  themes[key].forEach(a=>{
+    cards.push({v:a.z,d:a.i,isWord:false,p:a.p});
+    cards.push({v:a.z,d:a.z,isWord:true,p:a.p});
+  });
+  cards.sort(()=>Math.random()-0.5);
+
+  cards.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="card";
+    const backContent = c.isWord ? `<div>${c.d}</div><div class="small">${c.p}</div>` : `<div style="font-size:50px;">${c.d}</div>`;
+    d.innerHTML=`<div class="card-inner"><div class="card-front">?</div><div class="card-back">${backContent}</div></div>`;
+    game.appendChild(d);
+
+    d.onclick=()=>{
+      if(lock||d.classList.contains("open"))return;
+      d.classList.add("open");
+      if(c.isWord)speak(c.v);
+      if(!first)first={d,c};
+      else{
+        lock=true;
+        if(first.c.v===c.v){
+          match++; first=null; lock=false;
+          if(match===themes[key].length){
+            clearInterval(timer);
+            winText.style.top = game.offsetTop + game.offsetHeight + 20 + "px"; // 遊戲區下方
+            winText.textContent="🎉 Well Done!";
+            showConfetti();
+            clap();
+          }
+        }else{
+          setTimeout(()=>{d.classList.remove("open"); first.d.classList.remove("open"); first=null; lock=false;},600);
+        }
+      }
+    };
+  });
+}
+
+restartBtn.onclick=restart;
+select.onchange=()=>start(select.value);
+start("food");
+
+});
+</script>
+</body>
+</html>
